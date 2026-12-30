@@ -1,0 +1,33 @@
+name: Sestavit MojeOS ISO
+on:
+  workflow_dispatch:
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sestaveni ISO
+        run: |
+          cat > build.sh <<'END'
+          set -e
+          apt-get update && apt-get install -y live-build
+          mkdir /build && cd /build
+          lb config --distribution trixie --architectures amd64 --binary-images iso-hybrid \
+            --archive-areas "main contrib non-free non-free-firmware" \
+            --debian-installer none --iso-volume MojeOS \
+            --bootappend-live "boot=live components locales=cs_CZ.UTF-8 keyboard-layouts=cz"
+          mkdir -p config/includes.chroot/opt config/package-lists config/hooks/normal
+          tar xzf /src/MojeOS.tar.gz -C config/includes.chroot/opt
+          echo "live-boot live-config live-config-systemd calamares calamares-settings-debian pkexec firmware-linux firmware-iwlwifi firmware-realtek firmware-atheros firmware-brcm80211" > config/package-lists/mojeos.list.chroot
+          printf '#!/bin/sh\nset -e\nbash /opt/MojeOS/install.sh\n' > config/hooks/normal/0500-mojeos.hook.chroot
+          chmod +x config/hooks/normal/0500-mojeos.hook.chroot
+          lb build
+          cp *.iso /src/MojeOS.iso
+          END
+          docker run --rm --privileged -v "$PWD:/src" debian:trixie bash /src/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MojeOS-ISO
+          path: MojeOS.iso
+          compression-level: 0
